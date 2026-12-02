@@ -4,7 +4,7 @@ A role-based expense request application built with **Mendix Studio Pro 10.24 (L
 
 It started from the Mendix Academy learning path *Create an App with Advanced Page Building* (use case: the finance team of a shipbuilding company). I rebuilt it on Studio Pro 10.24 and made my own design decisions where the tutorial and a realistic corporate setting differ. These are documented below under [Key engineering decisions](#key-engineering-decisions).
 
-**Live demo:** [SpendFlow pe Mendix](https://spendflowportofolio-sandbox.mxapps.io/) (hosted on a Mendix Free App; see [Hosted demo](#hosted-demo)).
+**Live demo:** [SpendFlow on Mendix](https://spendflowportofolio-sandbox.mxapps.io/) (hosted on a Mendix Free App; see [Hosted demo](#hosted-demo)).
 
 ## Status
 
@@ -12,7 +12,7 @@ It started from the Mendix Academy learning path *Create an App with Advanced Pa
 |---|---|---|
 | US1 | Team member management (administrator) | Complete |
 | US2 | Self-registration with transactional email | Complete |
-| US3 | Expense request wizard | Complete |
+| US3 | Expense request wizard and request overview (Requestor) | Complete |
 | US4 | Approver review and dashboard | Planned |
 | US5 | In-app notifications | Planned |
 | US6 | Multi-language support (EN / NL) | Planned |
@@ -31,8 +31,8 @@ It started from the Mendix Academy learning path *Create an App with Advanced Pa
 | Role | Purpose |
 |---|---|
 | Administrator | Manages team members, their roles and the project master data |
-| Requestor | Creates expense requests through the wizard |
-| Approver | Reviews submitted requests (US4) |
+| Requestor | Creates expense requests through the wizard and follows their own requests in an overview |
+| Approver | Reviews submitted requests (US4); has read access only until then |
 | Anonymous | Can only reach the login and registration pages |
 
 **Security configuration**
@@ -41,20 +41,22 @@ It started from the Mendix Academy learning path *Create an App with Advanced Pa
 - Access is granted per module role on pages, microflows, nanoflows and entities. Each role only gets the flows it uses. Flows that are only called from other flows get no direct access.
 - Anonymous users work with a **non-persistable** `Registration` entity, so they never get access to persistent data.
 - `TeamMember` has a before-commit event that rejects any user that does not have exactly one role.
-- Status changes go through microflows. A Requestor cannot write `Status` directly, so a request cannot be approved from the client.
+- Status changes go through microflows. Neither the Requestor nor the Approver can write `Status` directly, so a request cannot be approved from the client.
+- Hiding a page or menu item is not security. Access is enforced by the entity access rules and the allowed roles on flows, so a client API call cannot bypass a missing page.
 - The Mailtrap token is not stored in the model. Its default value is empty, the constant is not exposed to the client, and the real value is a private value in the local run configuration.
 - `MailIntegration` has its own module role (`MailIntegration.User`) with minimal access to its non-persistable entities, mapped to Anonymous and Administrator. The app security status is **Complete**.
 
 **Entity access**
 
-<!-- VERIFY: update this table to match the final entity access rules before publishing -->
-
 | Entity | Administrator | Requestor | Approver |
 |---|---|---|---|
-| `Request` | read | create; read and write own requests; `Status` read-only | read |
+| `Request` | read | create; read and write own requests (no delete); `Status` read-only | read |
 | `RequestLine` | none | create, read, write and delete own lines | read |
 | `Project` | create, edit, delete | read | read |
-| `TeamMember`, `ProfilePicture` | full access | none | none |
+| `TeamMember` | create, delete, full read and write | none | none |
+| `ProfilePicture` | create, delete, limited write | none | none |
+
+"Own" means `[System.owner = '[%CurrentUser%]']`.
 
 ## Domain model
 
@@ -118,6 +120,15 @@ stateDiagram-v2
 5. Set `TotalAmount` and `Status = Submitted` on the request, then commit the request and its lines explicitly.
 6. Confirm to the user and close the page.
 
+**Request overview (Requestor)**
+- Data Grid 2 (`requestGrid`) on the Requestor home page, constrained with XPath to the requests the current user owns.
+- Row action opens the `Request_Details_Requestor` popup with the request and its lines in read-only mode.
+
+### Layout, navigation and current user
+- Own layout `Atlas_Custom` in the `Expenses` module. The Marketplace module `Atlas_Core` is not edited, so it can be updated safely.
+- The `CurrentUser_Info` snippet in that layout shows the signed-in user and role on every page. It is fed by the data source microflow `DS_Account_GetCurrent`.
+- The menu and the home page depend on the user role through the app navigation.
+
 ### US4–US6 (planned)
 - **US4:** Data Grid 2 dashboard with tabs per status, a read-only review popup and approve/reject microflows that record audit data.
 - **US5:** `Notifications` module with entity access limited to the current user.
@@ -136,6 +147,9 @@ stateDiagram-v2
 9. **Decoupled and resilient email module.** `MailIntegration` has no dependency on business logic or Marketplace connectors and can be reused. A failed email never blocks the business transaction.
 10. **Least privilege.** Access is granted per role on pages, flows and entities, and state changes go through microflows instead of direct attribute writes.
 11. **Secrets stay out of the model.** The Mailtrap token has an empty default value, so it is not stored in the app model or in version control.
+12. **Own layout instead of editing the Marketplace module.** The user bar lives in `Atlas_Custom` in `Expenses`, so `Atlas_Core` stays untouched and can be upgraded.
+13. **One role per user.** Menu visibility is the union of a user's roles, so a user with several roles would see every menu item. `TeamMember` enforces exactly one role, and each demo user has a single role.
+14. **Read-only `Status` for every client role.** Even a role with read access to `Request` (Approver) cannot write `Status`. The future approve and reject actions will be microflows.
 
 ## Naming conventions
 
@@ -151,6 +165,8 @@ stateDiagram-v2
 
 Pages follow `Entity_PageType` or `Entity_PageType_UserRole`.
 
+Folder structure in the `Expenses` module: one folder per entity (for example `Request`, `TeamMember`), each with its pages and a `Microflow` subfolder for the flows of that entity.
+
 ## Tested scenarios (manual)
 
 | Scenario | Expected result |
@@ -161,6 +177,9 @@ Pages follow `Entity_PageType` or `Entity_PageType_UserRole`.
 | Quantity 0 or unit price 0 on a line | Domain validation message under the field |
 | Finalize, sign out, sign in | The submitted request is still in the database |
 | Register while Mailtrap rejects the token (401) | Account is created, the error is logged, no email is sent |
+| Sign in as one Requestor, then as another | Each sees only their own requests, in both directions |
+| Sign in as `demo_approver` | Only the home page, sign out and the user bar are available |
+| Sign in as `demo_administrator`, open Team Members | Cards show name, username and role; the user bar shows on all Team Member pages |
 
 There are no automated tests yet. Adding the Unit Testing module is on the roadmap.
 
@@ -168,8 +187,7 @@ There are no automated tests yet. Adding the Unit Testing module is on the roadm
 
 - **Abandoned drafts.** Saving the first request line commits the unsaved `Request` implicitly (Mendix autocommit), so it exists as a `Draft` while the wizard is open. Mendix removes autocommitted objects when the session ends unless they were committed explicitly, which `ACT_Request_Save` does. In local development, drafts from interrupted sessions can remain. A scheduled cleanup is planned.
 - Single currency; amounts are not tied to the location.
-- There is no request overview yet (planned with US4), so submitted requests can only be inspected in the database.
-- Owner-based access for Requestors is configured in the entity access rules, but it has not been verified manually with a second Requestor yet. That needs the overview page.
+- The Approver has no review page until US4. The Administrator and Approver home pages still use the template `Home_Web`.
 - No rate limiting on registration.
 - The hosted demo does not send emails (see below).
 - No automated tests yet.
@@ -179,7 +197,7 @@ There are no automated tests yet. Adding the Unit Testing module is on the roadm
 The demo runs on a Mendix Free App.
 
 - Free Apps cannot set environment constants, so the Mailtrap token is not available there and **the demo does not send emails**. Registration still works. The welcome email is shown in a screenshot of the received message instead.
-- On a Free App the user selector (demo users) is available on the right side of the page. Use `demo_requestor` to create requests. `demo_administrator` has all three roles.
+- On a Free App the user selector (demo users) is available on the right side of the page. Use `demo_requestor` to create requests. Each demo user has a single role (`demo_administrator`, `demo_requestor`, `demo_approver`).
 - The first request after a period of inactivity can be slow.
 
 ## Getting started
@@ -207,8 +225,9 @@ Examples:
 
 ## Roadmap
 
-- [ ] Request overview on the home page (own requests for Requestors, all requests for Approvers)
-- [ ] Verify owner-based access with two Requestor accounts
+- [x] Request overview for Requestors, with owner-based access verified for two Requestors
+- [ ] Request overview for Approvers (with US4)
+- [ ] Replace the template `Home_Web` for Administrator and Approver
 - [ ] US4: approver dashboard and approve/reject flow
 - [ ] US5: in-app notifications
 - [ ] US6: Dutch translation
@@ -218,6 +237,9 @@ Examples:
 
 <!--
 Screenshots (store in docs/screenshots/):
+![Request overview](docs/screenshots/request-overview.png)
+![Request details](docs/screenshots/request-details.png)
+![Team members](docs/screenshots/team-members.png)
 ![Wizard step 2](docs/screenshots/wizard-step-2.png)
 ![Wizard step 3](docs/screenshots/wizard-step-3.png)
 ![Welcome email](docs/screenshots/welcome-email.png)
