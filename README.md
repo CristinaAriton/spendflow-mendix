@@ -4,7 +4,7 @@ A role-based expense request application built with **Mendix Studio Pro 10.24 (L
 
 It started from the Mendix Academy learning path *Create an App with Advanced Page Building* (use case: the finance team of a shipbuilding company). I rebuilt it on Studio Pro 10.24 and made my own design decisions where the tutorial and a realistic corporate setting differ. These are documented below under [Key engineering decisions](#key-engineering-decisions).
 
-**Live demo:** [SpendFlow on Mendix](https://spendflowportofolio-sandbox.mxapps.io/) (hosted on a Mendix Free App; see [Hosted demo](#hosted-demo)).
+**Live demo:** [SpendFlow on Mendix](https://spendflowportfolio-sandbox.mxapps.io/) (hosted on a Mendix Free App; see [Hosted demo](#hosted-demo)).
 
 ## Status
 
@@ -121,8 +121,8 @@ stateDiagram-v2
 6. Confirm to the user and close the page.
 
 **Request overview (Requestor)**
-- Data Grid 2 (`requestGrid`) on the Requestor home page, constrained with XPath to the requests the current user owns.
-- Row action opens the `Request_Details_Requestor` popup with the request and its lines in read-only mode.
+- Data Grid 2 (`requestGrid`) on the Requestor home page `Request_Overview_Requestor`, constrained with XPath to the requests the current user owns.
+- A **Show Request Details** link in each row opens the `Request_Details_Requestor` popup with the request and its lines in read-only mode.
 
 ### Layout, navigation and current user
 - Own layout `Atlas_Custom` in the `Expenses` module. The Marketplace module `Atlas_Core` is not edited, so it can be updated safely.
@@ -196,7 +196,7 @@ There are no automated tests yet. Adding the Unit Testing module is on the roadm
 
 The demo runs on a Mendix Free App.
 
-- Free Apps cannot set environment constants, so the Mailtrap token is not available there and **the demo does not send emails**. Registration still works. The welcome email is shown in a screenshot of the received message instead.
+- Free Apps cannot set environment constants, so the Mailtrap token is not available there and **the demo does not send emails**. Registration still works. The welcome email is shown in a [screenshot of the received message](docs/screenshots/mailtrap-welcome-email.png) instead.
 - On a Free App the user selector (demo users) is available on the right side of the page. Use `demo_requestor` to create requests. Each demo user has a single role (`demo_administrator`, `demo_requestor`, `demo_approver`).
 - The first request after a period of inactivity can be slow.
 
@@ -210,6 +210,8 @@ The demo runs on a Mendix Free App.
 ## Git commit conventions
 
 Format: `US<number> - <type>: <short description>`
+
+Work that is not tied to a user story: `<type>: <short description>` (for example `docs: update live demo URL in README`).
 
 | Type | Use |
 |---|---|
@@ -242,5 +244,5 @@ Screenshots (store in docs/screenshots/):
 ![Team members](docs/screenshots/team-members.png)
 ![Wizard step 2](docs/screenshots/wizard-step-2.png)
 ![Wizard step 3](docs/screenshots/wizard-step-3.png)
-![Welcome email](docs/screenshots/welcome-email.png)
+![Welcome email](docs/screenshots/mailtrap-welcome-email.png)
 -->
